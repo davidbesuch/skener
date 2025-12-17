@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hromadný skener kódů</title>
+    <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f4f4f9;
+            margin: 0;
+            padding: 10px;
+        }
+
+        h1 { margin: 10px 0; font-size: 1.2rem; color: #333; }
+
+        /* Kamera */
+        #reader {
+            width: 100%;
+            max-width: 500px;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            background: white;
+            margin-bottom: 15px;
+        }
+
+        /* Ovládací prvky */
+        .controls {
+            width: 100%;
+            max-width: 500px;
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+
+        button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        button:active { opacity: 0.8; }
+
+        .btn-copy { background-color: #007bff; color: white; }
+        .btn-clear { background-color: #dc3545; color: white; }
+
+        /* Seznam kódů */
+        #scan-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            width: 100%;
+            max-width: 500px;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+
+        .scan-item {
+            padding: 12px 15px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: monospace;
+            font-size: 1.1rem;
+        }
+
+        .scan-item:last-child { border-bottom: none; }
+        
+        /* Zvýraznění nově přidaného */
+        .new-item {
+            animation: highlight 1s forwards;
+        }
+
+        @keyframes highlight {
+            0% { background-color: #d4edda; }
+            100% { background-color: white; }
+        }
+
+        .count-badge {
+            font-size: 0.8rem;
+            color: #888;
+            font-family: sans-serif;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>📦 Skenovat do seznamu</h1>
+    
+    <div id="reader"></div>
+
+    <div class="controls">
+        <button onclick="copyList()" class="btn-copy">📋 Zkopírovat vše</button>
+        <button onclick="clearList()" class="btn-clear">🗑️ Smazat</button>
+    </div>
+
+    <ul id="scan-list">
+        </ul>
+
+    <script>
+        let lastScannedCode = null;
+        let lastScannedTime = 0;
+        let scanCount = 0;
+
+        // Přehrát pípnutí při skenu (volitelné)
+        function beep() {
+            // Jednoduchý tón pro zpětnou vazbu
+            let context = new (window.AudioContext || window.webkitAudioContext)();
+            let oscillator = context.createOscillator();
+            let gain = context.createGain();
+            oscillator.connect(gain);
+            gain.connect(context.destination);
+            oscillator.type = "sine";
+            oscillator.frequency.value = 800; 
+            gain.gain.value = 0.1;
+            oscillator.start(0);
+            setTimeout(() => oscillator.stop(), 100);
+        }
+
+        function onScanSuccess(decodedText, decodedResult) {
+            let currentTime = new Date().getTime();
+
+            // Ochrana proti nechtěnému vícenásobnému skenu stejného kódu
+            // Pokud je to stejný kód a uběhlo méně než 2 sekundy, ignorujeme ho
+            if (decodedText === lastScannedCode && (currentTime - lastScannedTime < 2000)) {
+                return;
+            }
+
+            lastScannedCode = decodedText;
+            lastScannedTime = currentTime;
+            scanCount++;
+
+            addToList(decodedText);
+            beep(); // Pípne při úspěchu
+        }
+
+        function addToList(text) {
+            const list = document.getElementById('scan-list');
+            const li = document.createElement('li');
+            
+            li.className = 'scan-item new-item';
+            li.innerHTML = `
+                <span>${text}</span>
+                <span class="count-badge">#${scanCount}</span>
+            `;
+            
+            // Přidáme na začátek seznamu (nejnovější nahoře)
+            list.insertBefore(li, list.firstChild);
+        }
+
+        function copyList() {
+            const items = document.querySelectorAll('.scan-item span:first-child');
+            if (items.length === 0) {
+                alert("Seznam je prázdný!");
+                return;
+            }
+
+            let textToCopy = "";
+            // Procházíme položky a dáváme je na nový řádek
+            items.forEach(item => {
+                textToCopy += item.innerText + "\n";
+            });
+
+            navigator.clipboard.writeText(textToCopy).then(() => {
+                alert("✅ Seznam zkopírován do schránky!");
+            }).catch(err => {
+                alert("Chyba při kopírování: " + err);
+            });
+        }
+
+        function clearList() {
+            if(confirm("Opravdu smazat celý seznam?")) {
+                document.getElementById('scan-list').innerHTML = "";
+                scanCount = 0;
+                lastScannedCode = null;
+            }
+        }
+
+        let config = {
+            fps: 10,
+            qrbox: { width: 250, height: 250 },
+            aspectRatio: 1.0
+        };
+
+        let html5QrcodeScanner = new Html5QrcodeScanner(
+            "reader", config, /* verbose= */ false);
+            
+        html5QrcodeScanner.render(onScanSuccess);
+    </script>
+
+</body>
+</html>
